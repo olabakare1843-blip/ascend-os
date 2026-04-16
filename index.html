@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ascend">
+<meta name="theme-color" content="#09090b">
+<title>ASCEND OS v4</title>
+<link rel="apple-touch-icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIj48cmVjdCB3aWR0aD0iMTgwIiBoZWlnaHQ9IjE4MCIgZmlsbD0iIzA5MDkwYiIgcng9IjQwIi8+PHRleHQgeD0iOTAiIHk9IjExNSIgZm9udC1mYW1pbHk9InNlcmlmIiBmb250LXNpemU9IjkwIiBmb250LXdlaWdodD0iOTAwIiBmaWxsPSIjZmFmYWZhIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5BPC90ZXh0Pjwvc3ZnPg==">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,700;9..40,800&family=Playfair+Display:wght@700;900&family=JetBrains+Mono:wght@400;700&display=swap');
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+::-webkit-scrollbar{display:none}
+html,body{overscroll-behavior:none}
+body{background:#09090b;color:#e4e4e7;font-family:'DM Sans',sans-serif;min-height:100dvh;overflow-x:hidden}
+input,button,select,textarea{font-family:'DM Sans',sans-serif;border:none;outline:none}
+.serif{font-family:'Playfair Display',Georgia,serif}
+.mono{font-family:'JetBrains Mono',monospace}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes glow{0%,100%{box-shadow:0 0 8px rgba(255,215,0,0.2)}50%{box-shadow:0 0 20px rgba(255,215,0,0.5)}}
+@keyframes xpPop{0%{transform:scale(0.5) translateY(0);opacity:1}100%{transform:scale(1.2) translateY(-30px);opacity:0}}
+@keyframes levelUp{0%{transform:scale(1)}50%{transform:scale(1.15)}100%{transform:scale(1)}}
+@keyframes pulse{0%,100%{opacity:0.6}50%{opacity:1}}
+@keyframes shine{0%{transform:translateX(-100%)}100%{transform:translateX(200%)}}
+.fade-in{animation:fadeIn .35s ease}
+.progress-bar{height:6px;border-radius:3px;background:#1a1a1a;overflow:hidden;position:relative}
+.progress-fill{height:100%;border-radius:3px;transition:width .5s cubic-bezier(.4,0,.2,1)}
+.xp-pop{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);font-size:28px;font-weight:900;color:#ffd700;pointer-events:none;animation:xpPop 1s ease forwards;z-index:999;text-shadow:0 0 20px rgba(255,215,0,0.6)}
+.level-up-flash{position:fixed;inset:0;background:radial-gradient(circle,rgba(255,215,0,0.15),transparent 70%);pointer-events:none;animation:fadeIn .5s ease forwards;z-index:998}
+.mom-pulse{animation:pulse 2.5s ease-in-out infinite}
+.shine-wrap{position:relative;overflow:hidden}
+.shine-wrap::after{content:'';position:absolute;top:0;left:0;width:30%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.05),transparent);animation:shine 3s ease-in-out infinite}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="popups"></div>
+<script>
+// ═══════════════════════════════════════════════
+// ASCEND OS v4 — THE EMPIRE BUILDER EDITION
+// ═══════════════════════════════════════════════
+
+// ── PERSISTENCE ──
+const DB={
+  get(k,d){try{const v=localStorage.getItem('asc_'+k);return v?JSON.parse(v):d}catch(e){return d}},
+  set(k,v){try{localStorage.setItem('asc_'+k,JSON.stringify(v))}catch(e){}},
+  today(){return new Date().toISOString().slice(0,10)},
+  dayNumber(){const start=new Date('2026-04-16');const now=new Date();const diff=Math.floor((now-start)/(1000*60*60*24));return Math.max(1,diff+1);}
+};
+
+// ── LEVEL SYSTEM ──
+const TITLES=[
+  {lvl:1,title:"Unawakened",req:0},
+  {lvl:2,title:"Initiate",req:150},
+  {lvl:3,title:"Awakened",req:400},
+  {lvl:4,title:"Disciple",req:750},
+  {lvl:5,title:"Warrior",req:1200},
+  {lvl:6,title:"Forged",req:1800},
+  {lvl:7,title:"Relentless",req:2600},
+  {lvl:8,title:"Ascendant",req:3600},
+  {lvl:9,title:"Architect",req:5000},
+  {lvl:10,title:"Unstoppable",req:6800},
+  {lvl:11,title:"Sovereign",req:9000},
+  {lvl:12,title:"Empire Builder",req:12000},
+  {lvl:13,title:"Legend",req:16000},
+  {lvl:14,title:"Mythic",req:21000},
+  {lvl:15,title:"Transcendent",req:27000},
+  {lvl:16,title:"GOD MODE",req:35000}
+];
+
+function getLevel(xp){let lvl=TITLES[0];for(let i=TITLES.length-1;i>=0;i--){if(xp>=TITLES[i].req){lvl=TITLES[i];break;}}return lvl;}
+function getNextLevel(xp){for(let i=0;i<TITLES.length;i++){if(xp<TITLES[i].req)return TITLES[i];}return TITLES[TITLES.length-1];}
+function xpToNext(xp){const n=getNextLevel(xp);const c=getLevel(xp);return{current:xp-c.req,needed:n.req-c.req,pct:Math.min(100,((xp-c.req)/(n.req-c.req))*100)};}
+
+// ── STATS ──
+const STAT_DEFS=[
+  {id:'body',name:'BODY',icon:'◈',color:'#4ecdc4',desc:'Physical power & discipline'},
+  {id:'mind',name:'MIND',icon:'◆',color:'#ff6b6b',desc:'Mental fortitude & clarity'},
+  {id:'wealth',name:'WEALTH',icon:'◉',color:'#ffe66d',desc:'Business acumen & income'},
+  {id:'discipline',name:'DISCIPLINE',icon:'▣',color:'#a29bfe',desc:'Consistency & follow-through'},
+  {id:'honor',name:'HONOR',icon:'✦',color:'#ff9d00',desc:'Paying back those who bet on you'}
+];
+
+// ── DAILY QUESTS ──
+const QUESTS=[
+  {id:'wake',name:'Rise On Time — No Snooze',desc:'Feet on floor. Zero negotiation.',xp:15,stat:'mind',cat:'morning',tier:1},
+  {id:'hydrate',name:'32oz Water + No Phone 15min',desc:'Hydrate before you stimulate.',xp:10,stat:'discipline',cat:'morning',tier:1},
+  {id:'prime',name:'Identity Priming Session',desc:'I Am statements aloud + Chief Aim + visualization.',xp:25,stat:'mind',cat:'morning',tier:2},
+  {id:'journal',name:'Journal Today\'s Plan',desc:'What would the future me do today? Top 3.',xp:10,stat:'mind',cat:'morning',tier:1},
+  {id:'gym',name:'Train at Terry\'s Gym',desc:'Full PPL session. Log every set. Progressive overload.',xp:35,stat:'body',cat:'training',tier:3},
+  {id:'meal1',name:'Meal 1 — Eggs + Toast + Banana',desc:'~650 cal. 36g protein. Fuel the morning.',xp:10,stat:'body',cat:'nutrition',tier:1},
+  {id:'meal2',name:'Meal 2 — Post-Workout Feast',desc:'Chicken + rice + broccoli. ~750 cal. 50g protein.',xp:15,stat:'body',cat:'nutrition',tier:1},
+  {id:'meal3',name:'Meal 3 — Ground Beef + Pasta',desc:'~800 cal. 45g protein. Afternoon fuel.',xp:10,stat:'body',cat:'nutrition',tier:1},
+  {id:'meal4',name:'Meal 4 — PB&J + Trail Mix',desc:'~600 cal. FedEx shift fuel.',xp:10,stat:'body',cat:'nutrition',tier:1},
+  {id:'meal5',name:'Meal 5 — Post-FedEx Shake',desc:'Milk + oats + PB + banana. ~500 cal.',xp:10,stat:'body',cat:'nutrition',tier:1},
+  {id:'revenue',name:'Ascend Revenue Block (2hrs)',desc:'Outreach, posts, leads, bookings. The $1,000/hr window.',xp:30,stat:'wealth',cat:'business',tier:3},
+  {id:'skill',name:'Ascend Skill + Content (90min)',desc:'Detailing tutorials. Shoot before/afters. Portfolio.',xp:20,stat:'wealth',cat:'business',tier:2},
+  {id:'admin',name:'Ascend Admin Block (1hr)',desc:'Finances, follow-ups, plan tomorrow.',xp:15,stat:'wealth',cat:'business',tier:2},
+  {id:'learn',name:'Commute Learning',desc:'Audiobook/podcast during FedEx commute.',xp:10,stat:'wealth',cat:'learning',tier:1},
+  {id:'prefed',name:'Pre-FedEx Ritual',desc:'Meal prepped. Tomorrow\'s top 3 written.',xp:15,stat:'discipline',cat:'evening',tier:2},
+  {id:'shutdown',name:'Shutdown Protocol',desc:'15min max wind-down. No screens in bed.',xp:15,stat:'discipline',cat:'evening',tier:2},
+  {id:'noscroll',name:'No Doom Scrolling',desc:'Zero mindless social media today. Guard the mind.',xp:20,stat:'discipline',cat:'daily',tier:2},
+  {id:'track',name:'Track Finances',desc:'Log every dollar spent and earned today.',xp:10,stat:'discipline',cat:'daily',tier:1},
+  {id:'momcheck',name:'Acknowledge The Tab',desc:'See the number. Stay honest. No running.',xp:15,stat:'honor',cat:'daily',tier:2}
+];
+
+// ── BONUS QUESTS ──
+const BONUS_QUESTS=[
+  {id:'b_client',name:'🏆 Land a Client',desc:'Book or complete a paying detail job.',xp:75,stat:'wealth',type:'milestone'},
+  {id:'b_review',name:'🏆 Get a Review',desc:'Client leaves a review or testimonial.',xp:50,stat:'wealth',type:'milestone'},
+  {id:'b_content',name:'🏆 Post Content',desc:'Before/after posted on social or Marketplace.',xp:30,stat:'wealth',type:'milestone'},
+  {id:'b_weight',name:'🏆 New Weight PR',desc:'Weekly weigh-in higher than last week.',xp:40,stat:'body',type:'milestone'},
+  {id:'b_lift',name:'🏆 New Lift PR',desc:'Hit a new personal record on any compound lift.',xp:40,stat:'body',type:'milestone'},
+  {id:'b_allmeals',name:'🏆 Perfect Nutrition Day',desc:'All 5 meals hit. 3,200+ calories achieved.',xp:25,stat:'body',type:'bonus'},
+  {id:'b_mompay',name:'✦ Pay Mom',desc:'Any $ toward the Tab. Honor counts double.',xp:60,stat:'honor',type:'milestone'},
+  {id:'b_cut',name:'💰 Cut a Bill',desc:'Phone, subscription, anything. Freedom = less fixed.',xp:40,stat:'wealth',type:'milestone'},
+  {id:'b_perfect',name:'👑 PERFECT DAY',desc:'Every single daily quest completed.',xp:50,stat:'discipline',type:'legendary'}
+];
+
+// ── STREAK MULTIPLIER ──
+function getStreakMultiplier(streak){
+  if(streak>=30)return{mult:2.0,label:'🔥 30+ INFERNO 2x'};
+  if(streak>=14)return{mult:1.5,label:'🔥 14+ BLAZE 1.5x'};
+  if(streak>=7)return{mult:1.25,label:'🔥 7+ STREAK 1.25x'};
+  return{mult:1.0,label:''};
+}
+
+// ── TRAINING DATA ──
+const TRAINING=[
+  {day:"PUSH",exercises:[{n:"Bench Press",s:"4×8-10",note:"Add 5lbs at 10 reps all sets"},{n:"Overhead Press",s:"3×8-10",note:"Seated or standing"},{n:"Incline DB Press",s:"3×10-12",note:"Stretch at bottom"},{n:"Lateral Raises",s:"3×15",note:"Light, controlled"},{n:"Tricep Pushdowns",s:"3×12-15",note:"Squeeze"},{n:"OH Tricep Ext",s:"3×12",note:"Cable or DB"}]},
+  {day:"PULL",exercises:[{n:"Deadlift / Row",s:"4×6-8",note:"Alternate each session"},{n:"Pull-ups / Pulldown",s:"3×8-10",note:"Add weight when easy"},{n:"Cable Row",s:"3×10-12",note:"Squeeze blades"},{n:"Face Pulls",s:"3×15",note:"Rear delts"},{n:"Barbell Curls",s:"3×10-12",note:"No swing"},{n:"Hammer Curls",s:"3×12",note:"Forearms"}]},
+  {day:"LEGS",exercises:[{n:"Barbell Squat",s:"4×6-8",note:"Go deep"},{n:"Romanian Deadlift",s:"3×10-12",note:"Hamstrings"},{n:"Leg Press",s:"3×12-15",note:"Quads"},{n:"Walking Lunges",s:"3×10ea",note:"BW or DB"},{n:"Leg Curls",s:"3×12",note:"Machine"},{n:"Calf Raises",s:"4×15",note:"Pause at top"}]}
+];
+
+const GROCERY=[
+  {item:"Eggs (5 doz)",p:"$8-10"},{item:"Chicken thighs 5lb",p:"$8-10"},{item:"Ground beef 4lb",p:"$12-14"},
+  {item:"Rice 10lb bag",p:"$6-8"},{item:"Pasta 3 boxes",p:"$3"},{item:"Bread 2 loaves",p:"$4"},
+  {item:"Peanut butter",p:"$4-5"},{item:"Bananas",p:"$1.50"},{item:"Whole milk 1gal",p:"$3-4"},
+  {item:"Oats canister",p:"$3-4"},{item:"Frozen broccoli 3bg",p:"$4-5"},{item:"Olive oil",p:"$4"},
+  {item:"Pasta sauce 2jar",p:"$3"},{item:"Jelly",p:"$2-3"},{item:"Trail mix",p:"$4-5"}
+];
+
+const LAWS=[
+  {n:"01",t:"Volume Negates Luck",s:"Hormozi",l:"100 reps > 10. Make success statistical."},
+  {n:"02",t:"Identity Precedes Outcome",s:"Stadon/Clear",l:"Every action = a vote for who you're becoming."},
+  {n:"03",t:"Subtraction Before Addition",s:"Stadon",l:"Remove anchors to the old identity first."},
+  {n:"04",t:"The Worthy Offer",s:"Morgan",l:"Your conviction IS your conversion rate."},
+  {n:"05",t:"Autosuggestion",s:"Hill",l:"Read your aim with FEELING. Programming > motivation."},
+  {n:"06",t:"Never Miss Twice",s:"Clear",l:"Day after a miss = most important day."},
+  {n:"07",t:"The 40% Rule",s:"Goggins",l:"When done, you're at 40%. Keep going."},
+  {n:"08",t:"Detach From Outcome",s:"Morgan",l:"Plant seeds. Don't dig them up checking."},
+  {n:"09",t:"Environment = Destiny",s:"Clear/Hill",l:"Average of your 5 closest inputs."},
+  {n:"10",t:"Revenue Is Oxygen",s:"Hormozi",l:"First dollar > perfect brand."},
+  {n:"11",t:"The Debt of Honor",s:"Ola",l:"Pay back those who bet on you. In full. With interest paid in pride."}
+];
+
+const NINETY=[
+  {phase:"DAYS 1–30",title:"FROM THE ASHES",color:"#ff4444",items:["First Ascend job landed","Mom tab number: visible daily","30/30 priming","Chief Aim written","PPL baseline logged","All jobs documented","$200+ to Mom","3,200cal 25+ days","Weigh: 165+","One bill cut"]},
+  {phase:"DAYS 31–60",title:"FIRST BLOOD",color:"#ffaa00",items:["2 jobs/week consistent","Social launched 3x/wk","5 reviews","Lifts +10-15lbs","Premium packages","170+ lbs","Sunday meal prep","Repeat customer","$500+ total to Mom","Phone plan switched"]},
+  {phase:"DAYS 61–90",title:"THE ASCENT",color:"#00cc66",items:["3+ jobs/week","175-180 lbs","Routine = autopilot","Referrals active","FedEx exit mapped","$300+ package","Lifts +20-30lbs","War chest funded","$1,500+ to Mom total","Old self = stranger"]}
+];
+
+const FIN_CATS=[
+  {c:"FedEx",i:"📦",t:"income"},{c:"Ascend",i:"🚗",t:"income"},
+  {c:"Groceries",i:"🛒",t:"expense"},{c:"Gas",i:"⛽",t:"expense"},
+  {c:"Supplies",i:"🧴",t:"expense"},{c:"Bills",i:"📱",t:"expense"},
+  {c:"Mom Payback",i:"✦",t:"expense"},{c:"Other",i:"📎",t:"expense"}
+];
+
+const FIN_RULES=[
+  {r:"Track every dollar in + out",d:"Can't manage what you can't measure."},
+  {r:"Ascend income = Mom tab first (90 days)",d:"FedEx = bills. Ascend = pay back honor."},
+  {r:"Groceries: $55-65/week MAX",d:"3,200 cal on budget. No eating out."},
+  {r:"No impulse buys over $20",d:"48hr rule. Does it serve the mission?"},
+  {r:"Know your monthly nut",d:"Fixed expenses = survival. Rest fuels growth."}
+];
+
+// ── MONTHLY LEDGER (your real numbers) ──
+const FIXED_MONTHLY=[
+  {name:"Car payment",amt:700,icon:"🚗",note:"The boss fight. Untouchable 90 days."},
+  {name:"Car insurance",amt:185,icon:"🛡",note:"Required"},
+  {name:"Phone",amt:130,icon:"📱",note:"Side quest: switch carrier → save $85+/mo"},
+  {name:"Gas (your car)",amt:540,icon:"⛽",note:"$125/wk avg. Can we trim to $100?"},
+  {name:"Streaming/subs",amt:35,icon:"📺",note:"Cancel the dead ones. Target $15."},
+  {name:"Groceries",amt:260,icon:"🛒",note:"$60/wk × 4.3 weeks"}
+];
+const FEDEX_MONTHLY=1935; // $450/wk × 4.3
+
+// ── NAV ──
+const SECS=[
+  {id:'character',l:'Hero',i:'⚔'},
+  {id:'quests',l:'Quests',i:'⚡'},
+  {id:'mom',l:'Honor',i:'✦'},
+  {id:'body',l:'Body',i:'◈'},
+  {id:'fuel',l:'Fuel',i:'▣'},
+  {id:'money',l:'Money',i:'◉'},
+  {id:'ledger',l:'Ledger',i:'☰'},
+  {id:'laws',l:'Laws',i:'△'},
+  {id:'map',l:'Map',i:'▲'},
+  {id:'chron',l:'Log',i:'✎'}
+];
+
+// ── STATE (with v3 migration) ──
+let S={
+  sec:DB.get('sec','character'),
+  xp:DB.get('xp',0),
+  stats:DB.get('stats',{body:0,mind:0,wealth:0,discipline:0,honor:0}),
+  streak:DB.get('streak',0),
+  lastCompleteDay:DB.get('lastDay',''),
+  questsDone:DB.get('q_'+DB.today(),{}),
+  bonusDone:DB.get('b_'+DB.today(),{}),
+  chk:DB.get('chk',{}),
+  splitDay:0,
+  weightLog:DB.get('wl',[{w:0,lbs:163,d:"Start"}]),
+  weightIn:'',
+  finTab:'rules',
+  finEntries:DB.get('fin',[]),
+  finForm:{desc:'',amount:'',cat:0},
+  groceryChk:DB.get('gc',{}),
+  showXp:null,
+  // v4 additions
+  momTab:DB.get('momTab',6855),
+  momPayments:DB.get('momPayments',[]),
+  momPayForm:{amount:'',note:''},
+  chronicle:DB.get('chronicle',[]),
+  chronForm:{text:''},
+  logisticsMode:DB.get('logisticsMode',false),
+  logisticsPlan:DB.get('logisticsPlan',null)
+};
+
+// migrate honor stat if missing
+if(S.stats.honor===undefined)S.stats.honor=0;
+
+function save(){
+  DB.set('sec',S.sec);DB.set('xp',S.xp);DB.set('stats',S.stats);
+  DB.set('streak',S.streak);DB.set('lastDay',S.lastCompleteDay);
+  DB.set('q_'+DB.today(),S.questsDone);DB.set('b_'+DB.today(),S.bonusDone);
+  DB.set('chk',S.chk);DB.set('wl',S.weightLog);DB.set('fin',S.finEntries);DB.set('gc',S.groceryChk);
+  DB.set('momTab',S.momTab);DB.set('momPayments',S.momPayments);
+  DB.set('chronicle',S.chronicle);
+  DB.set('logisticsMode',S.logisticsMode);DB.set('logisticsPlan',S.logisticsPlan);
+}
+
+function set(u){Object.assign(S,u);save();render();}
+
+function completeQuest(q,isBonus){
+  const store=isBonus?'bonusDone':'questsDone';
+  if(S[store][q.id])return;
+  const stk=getStreakMultiplier(S.streak);
+  const earned=Math.round(q.xp*stk.mult);
+  const newStore={...S[store]};newStore[q.id]=true;
+  const newStats={...S.stats};newStats[q.stat]=(newStats[q.stat]||0)+earned;
+  const oldLvl=getLevel(S.xp);
+  const newXp=S.xp+earned;
+  const newLvl=getLevel(newXp);
+  S[store]=newStore;S.xp=newXp;S.stats=newStats;
+  const allDone=QUESTS.every(qq=>S.questsDone[qq.id]);
+  if(allDone&&S.lastCompleteDay!==DB.today()){
+    const yesterday=new Date();yesterday.setDate(yesterday.getDate()-1);
+    const yd=yesterday.toISOString().slice(0,10);
+    S.streak=S.lastCompleteDay===yd?S.streak+1:1;
+    S.lastCompleteDay=DB.today();
+    addChronicle('🔥 Perfect day completed. Streak: '+S.streak,'streak');
+  }
+  save();
+  showXpPopup('+'+earned+' XP');
+  if(newLvl.lvl>oldLvl.lvl){
+    setTimeout(()=>showLevelUp(newLvl),600);
+    addChronicle('⚡ Leveled up to '+newLvl.title+' (Lv.'+newLvl.lvl+')','levelup');
+  }
+  render();
+}
+
+function showXpPopup(text){
+  const p=document.getElementById('popups');
+  const el=document.createElement('div');el.className='xp-pop';el.textContent=text;
+  p.appendChild(el);setTimeout(()=>el.remove(),1100);
+}
+
+function showLevelUp(lvl){
+  const p=document.getElementById('popups');
+  const flash=document.createElement('div');flash.className='level-up-flash';
+  p.appendChild(flash);setTimeout(()=>flash.remove(),1500);
+  const el=document.createElement('div');
+  el.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:1000;text-align:center;pointer-events:none;animation:fadeIn .5s ease;';
+  el.innerHTML=`<div style="font-size:14px;letter-spacing:6px;color:#ffd700;text-transform:uppercase;font-weight:700;margin-bottom:8px;font-family:DM Sans,sans-serif">LEVEL UP</div>
+    <div style="font-size:42px;font-weight:900;color:#ffd700;font-family:'Playfair Display',serif;text-shadow:0 0 30px rgba(255,215,0,0.4);animation:levelUp .5s ease">${lvl.lvl}</div>
+    <div style="font-size:16px;color:#fafafa;font-weight:700;margin-top:4px;font-family:'DM Sans',sans-serif">${lvl.title}</div>`;
+  p.appendChild(el);setTimeout(()=>el.remove(),2500);
+}
+
+function addChronicle(text,type='note'){
+  S.chronicle=[{text,type,date:DB.today(),day:DB.dayNumber(),ts:Date.now()},...S.chronicle].slice(0,200);
+  save();
+}
+
+function payMom(amount,note){
+  const amt=parseFloat(amount);if(!amt||amt<=0)return;
+  S.momTab=Math.max(0,S.momTab-amt);
+  S.momPayments=[{amount:amt,note:note||'',date:DB.today(),day:DB.dayNumber(),ts:Date.now()},...S.momPayments];
+  // Auto-log as expense
+  S.finEntries=[...S.finEntries,{desc:'Mom payback'+(note?' — '+note:''),amount:amt,cat:6,cn:'Mom Payback',i:'✦',t:'expense',id:Date.now()}];
+  // 2x XP for mom payments: $1 = 1 XP base, doubled = 2 XP per dollar
+  const xpEarned=Math.round(amt*2);
+  S.xp+=xpEarned;
+  S.stats.honor=(S.stats.honor||0)+xpEarned;
+  const oldLvl=getLevel(S.xp-xpEarned);
+  const newLvl=getLevel(S.xp);
+  addChronicle(`✦ Paid Mom $${amt.toFixed(0)}${note?' — '+note:''} | Tab: $${S.momTab.toFixed(0)}`,'mom');
+  if(S.momTab===0)addChronicle('👑 MOM TAB CLEARED. The debt of honor paid in full.','legendary');
+  save();
+  showXpPopup('+'+xpEarned+' XP ✦');
+  if(newLvl.lvl>oldLvl.lvl)setTimeout(()=>showLevelUp(newLvl),600);
+  render();
+}
+
+// ── HELPERS ──
+function h(t,p,...c){const e=document.createElement(t);if(p)Object.entries(p).forEach(([k,v])=>{if(k==='style'&&typeof v==='object')Object.assign(e.style,v);else if(k.startsWith('on'))e.addEventListener(k.slice(2).toLowerCase(),v);else if(k==='className')e.className=v;else if(k==='innerHTML')e.innerHTML=v;else e.setAttribute(k,v)});c.flat(Infinity).forEach(ch=>{if(ch==null||ch===false)return;e.appendChild(typeof ch==='string'||typeof ch==='number'?document.createTextNode(ch):ch)});return e}
+
+function card(ch,o={}){return h('div',{style:{padding:'14px 15px',borderRadius:'10px',background:'rgba(255,255,255,0.02)',border:`1px solid ${o.border||'rgba(255,255,255,0.05)'}`,marginBottom:o.mb||'8px',...(o.style||{})}},...[].concat(ch))}
+
+function checkbox(key,text,sub,store='chk'){
+  const ck=S[store]?.[key];
+  return h('div',{style:{display:'flex',gap:'11px',cursor:'pointer',alignItems:'flex-start',marginBottom:'9px'},
+    onClick:()=>{const s={...S[store]};s[key]=!s[key];set({[store]:s})}},
+    h('div',{style:{width:'19px',height:'19px',borderRadius:'5px',flexShrink:'0',marginTop:'1px',border:ck?'2px solid #00cc66':'2px solid #333',background:ck?'#00cc66':'transparent',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'10px',color:'#000',fontWeight:'900'}},ck?'✓':''),
+    h('div',{style:{flex:'1'}},h('div',{style:{fontSize:'13px',lineHeight:'1.5',color:ck?'#00cc66':'#ccc',textDecoration:ck?'line-through':'none'}},text),sub?h('div',{style:{fontSize:'10px',color:'#555',marginTop:'2px'}},sub):null)
+  );
+}
+
+function statBar(stat,val){
+  const max=Math.max(1,...Object.values(S.stats),1);
+  const pct=Math.min(100,(val/Math.max(max,100))*100);
+  const sd=STAT_DEFS.find(s=>s.id===stat);
+  return h('div',{style:{marginBottom:'10px'}},
+    h('div',{style:{display:'flex',justifyContent:'space-between',marginBottom:'3px'}},
+      h('div',{style:{fontSize:'10px',letterSpacing:'2px',color:sd.color,fontWeight:'700',textTransform:'uppercase'}},sd.icon+' '+sd.name),
+      h('div',{className:'mono',style:{fontSize:'11px',color:sd.color,fontWeight:'700'}},String(val))
+    ),
+    h('div',{className:'progress-bar'},h('div',{className:'progress-fill',style:{width:pct+'%',background:sd.color}}))
+  );
+}
+
+// ── MOM TAB STRIP (persistent header element) ──
+function momStrip(){
+  const startingTab=6855;
+  const paid=startingTab-S.momTab;
+  const pct=(paid/startingTab)*100;
+  return h('div',{className:S.momTab>0?'mom-pulse':'',style:{padding:'10px 14px',margin:'0 14px 12px',borderRadius:'10px',background:S.momTab===0?'rgba(0,204,102,0.08)':'rgba(255,157,0,0.06)',border:S.momTab===0?'1px solid rgba(0,204,102,0.3)':'1px solid rgba(255,157,0,0.2)',cursor:'pointer'},onClick:()=>set({sec:'mom'})},
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'6px'}},
+      h('div',{style:{fontSize:'9px',letterSpacing:'3px',color:S.momTab===0?'#00cc66':'#ff9d00',fontWeight:'700',textTransform:'uppercase'}},S.momTab===0?'✦ TAB CLEARED ✦':'✦ The Mom Tab'),
+      h('div',{className:'mono',style:{fontSize:'15px',fontWeight:'800',color:S.momTab===0?'#00cc66':'#ff9d00'}},'$'+S.momTab.toFixed(0))
+    ),
+    h('div',{className:'progress-bar',style:{height:'4px',marginBottom:'4px'}},h('div',{className:'progress-fill',style:{width:pct+'%',background:'linear-gradient(90deg,#ff9d00,#00cc66)'}})),
+    h('div',{style:{fontSize:'9.5px',color:'#666',fontWeight:'500'}},paid>0?`Paid back: $${paid.toFixed(0)} of $${startingTab} — tap to manage`:'Tap to open the honor system')
+  );
+}
+
+// ── QUEST RENDERER ──
+function questItem(q,isBonus=false){
+  const store=isBonus?'bonusDone':'questsDone';
+  const done=S[store][q.id];
+  const stk=getStreakMultiplier(S.streak);
+  const xpEarned=Math.round(q.xp*stk.mult);
+  const sd=STAT_DEFS.find(s=>s.id===q.stat);
+  return h('div',{style:{display:'flex',gap:'11px',padding:'12px 14px',marginBottom:'6px',borderRadius:'9px',cursor:'pointer',
+    background:done?'rgba(0,204,102,0.05)':'rgba(255,255,255,0.02)',
+    border:done?'1px solid rgba(0,204,102,0.15)':`1px solid rgba(255,255,255,0.04)`,
+    borderLeft:`3px solid ${done?'#00cc66':sd.color}`,transition:'all .15s'},
+    onClick:()=>completeQuest(q,isBonus)},
+    h('div',{style:{width:'22px',height:'22px',borderRadius:'6px',flexShrink:'0',marginTop:'1px',
+      border:done?'2px solid #00cc66':'2px solid #333',background:done?'#00cc66':'transparent',
+      display:'flex',alignItems:'center',justifyContent:'center',fontSize:'11px',color:'#000',fontWeight:'900'}},done?'✓':''),
+    h('div',{style:{flex:'1'}},
+      h('div',{style:{fontSize:'13px',fontWeight:'700',color:done?'#00cc66':'#e4e4e7',textDecoration:done?'line-through':'none',marginBottom:'2px'}},q.name),
+      h('div',{style:{fontSize:'10.5px',color:'#666',lineHeight:'1.4'}},q.desc)
+    ),
+    h('div',{style:{textAlign:'right',flexShrink:'0'}},
+      h('div',{className:'mono',style:{fontSize:'12px',fontWeight:'700',color:done?'#00cc6666':'#ffd700'}},'+'+xpEarned),
+      h('div',{style:{fontSize:'9px',color:sd.color,marginTop:'2px'}},sd.name)
+    )
+  );
+}
+
+// ── SECTION RENDERERS ──
+function renderCharacter(){
+  const lvl=getLevel(S.xp);const next=getNextLevel(S.xp);const prog=xpToNext(S.xp);
+  const stk=getStreakMultiplier(S.streak);
+  const dailyDone=QUESTS.filter(q=>S.questsDone[q.id]).length;
+  const dailyTotal=QUESTS.length;
+  const els=[];
+
+  // Character Card
+  els.push(h('div',{className:'shine-wrap',style:{padding:'24px 20px',borderRadius:'14px',marginBottom:'16px',position:'relative',overflow:'hidden',
+    background:'linear-gradient(135deg,rgba(255,107,107,0.06) 0%,rgba(255,215,0,0.04) 50%,rgba(78,205,196,0.04) 100%)',
+    border:'1px solid rgba(255,215,0,0.1)'}},
+    h('div',{style:{position:'absolute',top:'-40px',right:'-40px',width:'140px',height:'140px',
+      background:'radial-gradient(circle,rgba(255,215,0,0.08),transparent 70%)',pointerEvents:'none'}}),
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:'16px'}},
+      h('div',null,
+        h('div',{style:{fontSize:'10px',letterSpacing:'4px',color:'#888',textTransform:'uppercase',fontWeight:'700',marginBottom:'4px'}},'Day '+DB.dayNumber()+' of 90'),
+        h('div',{className:'serif',style:{fontSize:'28px',fontWeight:'900',color:'#fafafa',lineHeight:'1.1'}},'OLA'),
+        h('div',{style:{fontSize:'13px',color:'#ffd700',fontWeight:'700',marginTop:'4px',letterSpacing:'1px'}},lvl.title)
+      ),
+      h('div',{style:{textAlign:'right'}},
+        h('div',{className:'mono',style:{fontSize:'24px',fontWeight:'700',color:'#ffd700'}},'Lv.'+lvl.lvl),
+        stk.label?h('div',{style:{fontSize:'10px',color:'#ff6b6b',fontWeight:'700',marginTop:'4px'}},stk.label):null
+      )
+    ),
+    h('div',{style:{marginBottom:'8px'}},
+      h('div',{style:{display:'flex',justifyContent:'space-between',marginBottom:'4px'}},
+        h('div',{className:'mono',style:{fontSize:'10px',color:'#999'}},S.xp+' XP'),
+        h('div',{className:'mono',style:{fontSize:'10px',color:'#666'}},next.req+' XP')
+      ),
+      h('div',{style:{height:'8px',borderRadius:'4px',background:'#1a1a1a',overflow:'hidden',position:'relative'}},
+        h('div',{style:{height:'100%',borderRadius:'4px',width:prog.pct+'%',
+          background:'linear-gradient(90deg,#ffd700,#ff6b6b)',transition:'width .5s cubic-bezier(.4,0,.2,1)',position:'relative',overflow:'hidden'}}),
+      )
+    ),
+    h('div',{className:'mono',style:{fontSize:'10px',color:'#555',textAlign:'center'}},(next.req-S.xp)+' XP to '+next.title)
+  ));
+
+  // Today's Progress
+  els.push(card([
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'10px'}},
+      h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:'#ff6b6b',textTransform:'uppercase',fontWeight:'700'}},"Today's Progress"),
+      h('div',{className:'mono',style:{fontSize:'13px',fontWeight:'700',color:dailyDone===dailyTotal?'#00cc66':'#e4e4e7'}},dailyDone+'/'+dailyTotal)
+    ),
+    h('div',{className:'progress-bar',style:{marginBottom:'8px'}},
+      h('div',{className:'progress-fill',style:{width:((dailyDone/dailyTotal)*100)+'%',background:dailyDone===dailyTotal?'#00cc66':'#ff6b6b'}})),
+    h('div',{style:{display:'flex',gap:'8px'}},
+      h('div',{style:{flex:'1',padding:'10px',borderRadius:'8px',background:'rgba(255,255,255,0.02)',textAlign:'center'}},
+        h('div',{style:{fontSize:'18px',fontWeight:'800',color:'#ffe66d'}},String(S.streak)),
+        h('div',{style:{fontSize:'9px',color:'#666',textTransform:'uppercase',letterSpacing:'1px',fontWeight:'600'}},'Streak')
+      ),
+      h('div',{style:{flex:'1',padding:'10px',borderRadius:'8px',background:'rgba(255,255,255,0.02)',textAlign:'center'}},
+        h('div',{style:{fontSize:'18px',fontWeight:'800',color:'#4ecdc4'}},String(S.xp)),
+        h('div',{style:{fontSize:'9px',color:'#666',textTransform:'uppercase',letterSpacing:'1px',fontWeight:'600'}},'Total XP')
+      ),
+      h('div',{style:{flex:'1',padding:'10px',borderRadius:'8px',background:'rgba(255,255,255,0.02)',textAlign:'center'}},
+        h('div',{style:{fontSize:'18px',fontWeight:'800',color:stk.mult>1?'#ff6b6b':'#555'}},stk.mult+'x'),
+        h('div',{style:{fontSize:'9px',color:'#666',textTransform:'uppercase',letterSpacing:'1px',fontWeight:'600'}},'Multiplier')
+      )
+    )
+  ],{border:'rgba(255,107,107,0.1)'}));
+
+  // Logistics Mode Toggle
+  els.push(card([
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},
+      h('div',null,
+        h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:'#ff9d00',textTransform:'uppercase',fontWeight:'700',marginBottom:'2px'}},'Logistics Mode'),
+        h('div',{style:{fontSize:'11px',color:'#888'}},'Errands, appointments, life happens.')
+      ),
+      h('button',{style:{padding:'8px 14px',borderRadius:'7px',background:S.logisticsMode?'rgba(255,157,0,0.15)':'rgba(255,255,255,0.04)',color:S.logisticsMode?'#ff9d00':'#666',fontSize:'11px',fontWeight:'700',cursor:'pointer'},onClick:()=>set({logisticsMode:!S.logisticsMode})},S.logisticsMode?'ON':'OFF')
+    ),
+    S.logisticsMode?h('div',{style:{marginTop:'10px',paddingTop:'10px',borderTop:'1px solid rgba(255,255,255,0.04)'}},
+      h('div',{style:{fontSize:'10.5px',color:'#ff9d00',fontWeight:'600',marginBottom:'6px'}},'Reduced quest day active. Skip gym + misc — focus on logistics. No streak penalty.'),
+      h('div',{style:{fontSize:'10px',color:'#666',fontStyle:'italic'}},'Ex: tow truck + haircut + rental return = today.')
+    ):null
+  ],{border:'rgba(255,157,0,0.1)'}));
+
+  // Stats
+  els.push(card([
+    h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:'#a29bfe',textTransform:'uppercase',fontWeight:'700',marginBottom:'12px'}},'Character Stats'),
+    ...STAT_DEFS.map(sd=>statBar(sd.id,S.stats[sd.id]||0))
+  ],{border:'rgba(162,155,254,0.1)'}));
+
+  // Level Roadmap
+  els.push(card([
+    h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:'#ffd700',textTransform:'uppercase',fontWeight:'700',marginBottom:'10px'}},'Level Roadmap'),
+    ...TITLES.filter(t=>t.lvl<=Math.min(lvl.lvl+4,16)).map(t=>
+      h('div',{style:{display:'flex',alignItems:'center',gap:'10px',padding:'6px 0',
+        borderBottom:'1px solid rgba(255,255,255,0.03)',opacity:S.xp>=t.req?1:0.4}},
+        h('div',{className:'mono',style:{width:'32px',fontSize:'12px',fontWeight:'700',color:S.xp>=t.req?'#ffd700':'#333'}},'L'+t.lvl),
+        h('div',{style:{fontSize:'12px',fontWeight:'600',color:S.xp>=t.req?'#e4e4e7':'#555'}},t.title),
+        h('div',{className:'mono',style:{marginLeft:'auto',fontSize:'10px',color:'#444'}},t.req+' XP'),
+        S.xp>=t.req?h('div',{style:{fontSize:'10px',color:'#00cc66',marginLeft:'6px'}},'✓'):null
+      )
+    )
+  ],{border:'rgba(255,215,0,0.1)'}));
+
+  return els;
+}
+
+function renderQuests(){
+  const els=[];
+  const stk=getStreakMultiplier(S.streak);
+
+  els.push(h('div',{style:{fontSize:'10px',letterSpacing:'4px',color:'#ff6b6b',textTransform:'uppercase',fontWeight:'700',marginBottom:'4px'}},'Daily Quests'));
+  els.push(h('div',{className:'serif',style:{fontSize:'21px',fontWeight:'800',color:'#fafafa',marginBottom:'4px'}},'Complete to Earn XP'));
+  els.push(h('div',{style:{fontSize:'12px',color:'#666',marginBottom:'4px',lineHeight:'1.6'}},'Each quest earns XP toward your stats and level. Complete all dailies to build your streak.'));
+  if(stk.label)els.push(h('div',{style:{fontSize:'11px',color:'#ff6b6b',fontWeight:'700',marginBottom:'14px'}},stk.label+' — all XP multiplied!'));
+  else els.push(h('div',{style:{height:'10px'}}));
+
+  const cats=[
+    {label:'Morning Rituals',qs:QUESTS.filter(q=>q.cat==='morning'),color:'#ff6b6b'},
+    {label:'Training',qs:QUESTS.filter(q=>q.cat==='training'),color:'#4ecdc4'},
+    {label:'Nutrition',qs:QUESTS.filter(q=>q.cat==='nutrition'),color:'#ffe66d'},
+    {label:'Business',qs:QUESTS.filter(q=>q.cat==='business'),color:'#ffe66d'},
+    {label:'Learning',qs:QUESTS.filter(q=>q.cat==='learning'),color:'#ffe66d'},
+    {label:'Evening',qs:QUESTS.filter(q=>q.cat==='evening'),color:'#a29bfe'},
+    {label:'Daily Discipline',qs:QUESTS.filter(q=>q.cat==='daily'),color:'#a29bfe'}
+  ];
+
+  cats.forEach(c=>{
+    if(c.qs.length===0)return;
+    els.push(h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:c.color,textTransform:'uppercase',fontWeight:'700',marginBottom:'8px',marginTop:'14px'}},c.label));
+    c.qs.forEach(q=>els.push(questItem(q)));
+  });
+
+  els.push(h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:'#ffd700',textTransform:'uppercase',fontWeight:'700',marginBottom:'8px',marginTop:'20px'}},'⭐ Bonus & Milestone Quests'));
+  els.push(h('div',{style:{fontSize:'11px',color:'#666',marginBottom:'10px'}},'Completable any time. Big XP rewards.'));
+  BONUS_QUESTS.forEach(q=>els.push(questItem(q,true)));
+
+  return els;
+}
+
+function renderMom(){
+  const els=[];
+  const startingTab=6855;
+  const paid=startingTab-S.momTab;
+  const pct=(paid/startingTab)*100;
+  const totalPaid=S.momPayments.reduce((s,p)=>s+p.amount,0);
+
+  els.push(h('div',{style:{fontSize:'10px',letterSpacing:'4px',color:'#ff9d00',textTransform:'uppercase',fontWeight:'700',marginBottom:'4px'}},'The Debt of Honor'));
+  els.push(h('div',{className:'serif',style:{fontSize:'21px',fontWeight:'800',color:'#fafafa',marginBottom:'4px'}},'The Mom Tab'));
+  els.push(h('div',{style:{fontSize:'12px',color:'#666',marginBottom:'18px',lineHeight:'1.6',fontStyle:'italic'}},'"Pay back those who bet on you. In full. With interest paid in pride." — Law 11'));
+
+  // The big number
+  els.push(h('div',{style:{padding:'28px 20px',borderRadius:'14px',marginBottom:'14px',textAlign:'center',
+    background:'linear-gradient(135deg,rgba(255,157,0,0.08) 0%,rgba(255,215,0,0.04) 100%)',
+    border:'1px solid rgba(255,157,0,0.2)'}},
+    h('div',{style:{fontSize:'10px',letterSpacing:'4px',color:'#ff9d00',textTransform:'uppercase',fontWeight:'700',marginBottom:'8px'}},S.momTab===0?'✦ CLEARED ✦':'Amount Owed'),
+    h('div',{className:'serif',style:{fontSize:'54px',fontWeight:'900',color:S.momTab===0?'#00cc66':'#ff9d00',lineHeight:'1',marginBottom:'10px'}},'$'+S.momTab.toFixed(0)),
+    h('div',{className:'progress-bar',style:{marginBottom:'8px'}},h('div',{className:'progress-fill',style:{width:pct+'%',background:'linear-gradient(90deg,#ff9d00,#00cc66)'}})),
+    h('div',{style:{fontSize:'11px',color:'#888'}},paid>0?`$${paid.toFixed(0)} paid back (${pct.toFixed(1)}%)`:'The climb begins with the first dollar.')
+  ));
+
+  // Adjust tab button (in case the number needs updating)
+  els.push(card([
+    h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:'#666',textTransform:'uppercase',fontWeight:'700',marginBottom:'8px'}},'Adjust Tab'),
+    h('div',{style:{fontSize:'11px',color:'#777',marginBottom:'10px',lineHeight:'1.5'}},'Update if the real number changes (new rim/tire bill, etc).'),
+    h('div',{style:{display:'flex',gap:'8px'}},
+      h('input',{type:'number',placeholder:'New total owed',style:{flex:'1',padding:'9px 11px',borderRadius:'7px',border:'1px solid #222',background:'#111',color:'#e4e4e7',fontSize:'12px'},id:'momAdj'}),
+      h('button',{style:{padding:'9px 14px',borderRadius:'7px',background:'rgba(255,157,0,0.15)',color:'#ff9d00',fontSize:'11px',fontWeight:'700',cursor:'pointer'},onClick:()=>{
+        const v=document.getElementById('momAdj').value;const n=parseFloat(v);
+        if(!isNaN(n)&&n>=0){S.momTab=n;addChronicle('Tab updated to $'+n.toFixed(0),'note');save();render();}
+      }},'Update')
+    )
+  ],{mb:'14px'}));
+
+  // Log a payment
+  els.push(card([
+    h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:'#ff9d00',textTransform:'uppercase',fontWeight:'700',marginBottom:'10px'}},'Log a Payment'),
+    h('div',{style:{fontSize:'11px',color:'#888',marginBottom:'10px'}},'Every dollar = 2x XP to HONOR. Auto-logs to your ledger too.'),
+    h('div',{style:{display:'flex',gap:'8px',marginBottom:'8px'}},
+      h('input',{type:'number',placeholder:'$ amount',value:S.momPayForm.amount,style:{flex:'1',padding:'10px 12px',borderRadius:'7px',border:'1px solid #222',background:'#111',color:'#e4e4e7',fontSize:'13px'},onInput:e=>{S.momPayForm.amount=e.target.value}}),
+      h('input',{placeholder:'Note (optional)',value:S.momPayForm.note,style:{flex:'2',padding:'10px 12px',borderRadius:'7px',border:'1px solid #222',background:'#111',color:'#e4e4e7',fontSize:'13px'},onInput:e=>{S.momPayForm.note=e.target.value}})
+    ),
+    h('button',{style:{width:'100%',padding:'11px',borderRadius:'7px',background:'linear-gradient(90deg,#ff9d00,#ffd700)',color:'#000',fontSize:'13px',fontWeight:'800',cursor:'pointer'},onClick:()=>{
+      if(S.momPayForm.amount){payMom(S.momPayForm.amount,S.momPayForm.note);S.momPayForm={amount:'',note:''};}
+    }},'✦ PAY MOM ✦')
+  ],{border:'rgba(255,157,0,0.2)',mb:'14px'}));
+
+  // Why this matters
+  els.push(card([
+    h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:'#ff9d00',textTransform:'uppercase',fontWeight:'700',marginBottom:'8px'}},'Why This Exists'),
+    h('div',{style:{fontSize:'12px',color:'#aaa',lineHeight:'1.7'}},
+      'Every Ascend job, every cut subscription, every extra hour is a dollar closer to free. This number is your real scoreboard. Watching it shrink is the story arc.',
+      h('br'),h('br'),
+      h('span',{style:{color:'#ff9d00',fontWeight:'700'}},'Mission: '),'Clear $1,500+ of this by Day 90. Clear it completely by Day 540.'
+    )
+  ],{mb:'14px'}));
+
+  // Payment history
+  if(S.momPayments.length){
+    els.push(h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:'#666',textTransform:'uppercase',fontWeight:'700',marginBottom:'10px',marginTop:'8px'}},'Payment History — '+S.momPayments.length+' total, $'+totalPaid.toFixed(0)));
+    S.momPayments.slice(0,20).forEach(p=>els.push(h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'11px 14px',borderRadius:'8px',background:'rgba(255,157,0,0.03)',border:'1px solid rgba(255,157,0,0.08)',marginBottom:'6px'}},
+      h('div',null,
+        h('div',{style:{fontSize:'12.5px',fontWeight:'700',color:'#ff9d00'}},'✦ $'+p.amount.toFixed(0)+(p.note?' — '+p.note:'')),
+        h('div',{style:{fontSize:'10px',color:'#666',marginTop:'2px'}},'Day '+p.day+' • '+p.date)
+      ),
+      h('div',{className:'mono',style:{fontSize:'10px',color:'#ffd700',fontWeight:'700'}},'+'+Math.round(p.amount*2)+' XP')
+    )));
+  } else {
+    els.push(h('div',{style:{textAlign:'center',padding:'24px',fontSize:'12px',color:'#555',fontStyle:'italic'}},'No payments logged yet. The first one is the hardest. Then they compound.'));
+  }
+
+  return els;
+}
+
+function renderBody(){
+  const els=[];
+  els.push(h('div',{style:{fontSize:'10px',letterSpacing:'4px',color:'#4ecdc4',textTransform:'uppercase',fontWeight:'700',marginBottom:'4px'}},'Training System'));
+  els.push(h('div',{className:'serif',style:{fontSize:'21px',fontWeight:'800',color:'#fafafa',marginBottom:'4px'}},'Build the Machine'));
+  els.push(h('div',{style:{fontSize:'12px',color:'#666',marginBottom:'18px',lineHeight:'1.6'}},'6\'4" / 163 → 190. PPL 6 days. Sunday rest.'));
+
+  els.push(card([
+    h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:'#4ecdc4',textTransform:'uppercase',fontWeight:'700',marginBottom:'8px'}},'Weight Tracker'),
+    h('div',{style:{display:'flex',gap:'8px',marginBottom:'10px'}},
+      h('input',{type:'number',placeholder:'Weigh-in',value:S.weightIn,style:{flex:'1',padding:'9px 11px',borderRadius:'7px',border:'1px solid #222',background:'#111',color:'#e4e4e7',fontSize:'13px'},onInput:e=>{S.weightIn=e.target.value}}),
+      h('button',{style:{padding:'9px 16px',borderRadius:'7px',background:'#4ecdc4',color:'#000',fontSize:'12px',fontWeight:'700',cursor:'pointer'},onClick:()=>{
+        const w=parseFloat(S.weightIn);if(!w)return;
+        addChronicle('⚖ Weighed in at '+w+' lbs','weight');
+        set({weightLog:[...S.weightLog,{w:S.weightLog.length,lbs:w,d:'Wk '+S.weightLog.length}],weightIn:''});
+      }},'Log')
+    ),
+    h('div',{style:{display:'flex',gap:'6px',overflowX:'auto',paddingBottom:'4px'}},
+      ...S.weightLog.map((w,i)=>h('div',{style:{minWidth:'50px',padding:'7px 9px',borderRadius:'7px',background:i===S.weightLog.length-1?'rgba(78,205,196,0.1)':'rgba(255,255,255,0.02)',border:`1px solid ${i===S.weightLog.length-1?'rgba(78,205,196,0.2)':'rgba(255,255,255,0.04)'}`,textAlign:'center'}},
+        h('div',{style:{fontSize:'14px',fontWeight:'800',color:i===S.weightLog.length-1?'#4ecdc4':'#aaa'}},String(w.lbs)),
+        h('div',{style:{fontSize:'8px',color:'#555',marginTop:'2px'}},w.d)
+      ))
+    ),
+    S.weightLog.length>1?h('div',{style:{marginTop:'8px',fontSize:'11px',fontWeight:'600',color:S.weightLog[S.weightLog.length-1].lbs>163?'#4ecdc4':'#ff6b6b'}},
+      S.weightLog[S.weightLog.length-1].lbs>163?`+${(S.weightLog[S.weightLog.length-1].lbs-163).toFixed(1)} lbs from start`:'Eat more. Not gaining.'
+    ):null
+  ],{border:'rgba(78,205,196,0.15)',mb:'14px'}));
+
+  els.push(h('div',{style:{display:'flex',gap:'5px',marginBottom:'12px'}},
+    ...TRAINING.map((t,i)=>h('button',{style:{flex:'1',padding:'8px',borderRadius:'7px',background:S.splitDay===i?'rgba(78,205,196,0.1)':'rgba(255,255,255,0.03)',color:S.splitDay===i?'#4ecdc4':'#555',fontSize:'10px',fontWeight:'700',cursor:'pointer',textTransform:'uppercase'},onClick:()=>set({splitDay:i})},t.day))
+  ));
+
+  const sp=TRAINING[S.splitDay];
+  els.push(card([
+    h('div',{style:{fontSize:'12.5px',fontWeight:'700',color:'#4ecdc4',marginBottom:'10px'}},sp.day),
+    ...sp.exercises.map((e,i)=>{
+      const k='ex-'+S.splitDay+'-'+i;const d=S.chk[k];
+      return h('div',{style:{display:'flex',gap:'10px',alignItems:'center',padding:'8px 0',borderBottom:i<sp.exercises.length-1?'1px solid rgba(255,255,255,0.03)':'none',cursor:'pointer'},onClick:()=>{const c={...S.chk};c[k]=!c[k];set({chk:c})}},
+        h('div',{style:{width:'18px',height:'18px',borderRadius:'5px',flexShrink:'0',border:d?'2px solid #00cc66':'2px solid #333',background:d?'#00cc66':'transparent',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'9px',color:'#000',fontWeight:'900'}},d?'✓':''),
+        h('div',{style:{flex:'1'}},h('div',{style:{fontSize:'12px',fontWeight:'600',color:d?'#00cc66':'#ddd',textDecoration:d?'line-through':'none'}},e.n),h('div',{style:{fontSize:'10px',color:'#666'}},e.note)),
+        h('div',{style:{fontSize:'11px',fontWeight:'700',color:'#4ecdc4',flexShrink:'0'}},e.s)
+      );
+    })
+  ],{border:'rgba(78,205,196,0.12)'}));
+  return els;
+}
+
+function renderFuel(){
+  const els=[];
+  const mealsToday=DB.get('mt_'+DB.today(),[false,false,false,false,false]);
+  const MEALS=[{m:"Meal 1 — Wake",it:"6 eggs + 2 toast + banana",cal:650,pro:"36g",cost:"$2"},{m:"Meal 2 — Post-Gym",it:"Chicken + rice + broccoli + oil",cal:750,pro:"50g",cost:"$2.50"},{m:"Meal 3 — Afternoon",it:"1lb ground beef + pasta + sauce",cal:800,pro:"45g",cost:"$3"},{m:"Meal 4 — FedEx",it:"PB&J + trail mix + milk",cal:600,pro:"22g",cost:"$1.50"},{m:"Meal 5 — Shake",it:"Milk + oats + PB + banana",cal:500,pro:"35g",cost:"$1.50"}];
+  const totalCal=mealsToday.reduce((s,c,i)=>s+(c?MEALS[i].cal:0),0);
+
+  els.push(h('div',{style:{fontSize:'10px',letterSpacing:'4px',color:'#ffe66d',textTransform:'uppercase',fontWeight:'700',marginBottom:'4px'}},'Nutrition'));
+  els.push(h('div',{className:'serif',style:{fontSize:'21px',fontWeight:'800',color:'#fafafa',marginBottom:'4px'}},'Feed the Machine'));
+  els.push(h('div',{style:{fontSize:'12px',color:'#666',marginBottom:'18px',lineHeight:'1.6'}},'3,200 cal / 180g protein. $55-65/wk budget.'));
+
+  els.push(card([
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'10px'}},
+      h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:'#ffe66d',textTransform:'uppercase',fontWeight:'700'}},"Today"),
+      h('div',{style:{fontSize:'14px',fontWeight:'800',color:totalCal>=3000?'#00cc66':totalCal>=2000?'#ffaa00':'#ff4444'}},totalCal.toLocaleString(),h('span',{style:{fontSize:'10px',color:'#666',fontWeight:'500'}},' /3,200'))
+    ),
+    h('div',{className:'progress-bar',style:{marginBottom:'12px'}},h('div',{className:'progress-fill',style:{width:Math.min(100,(totalCal/3200)*100)+'%',background:totalCal>=3000?'#00cc66':totalCal>=2000?'#ffaa00':'#ff4444'}})),
+    ...MEALS.map((m,i)=>{
+      const done=mealsToday[i];
+      return h('div',{style:{display:'flex',gap:'10px',padding:'10px 0',borderBottom:i<4?'1px solid rgba(255,255,255,0.03)':'none',cursor:'pointer',alignItems:'flex-start'},
+        onClick:()=>{const ml=[...mealsToday];ml[i]=!ml[i];DB.set('mt_'+DB.today(),ml);render()}},
+        h('div',{style:{width:'20px',height:'20px',borderRadius:'5px',flexShrink:'0',marginTop:'1px',border:done?'2px solid #00cc66':'2px solid #333',background:done?'#00cc66':'transparent',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'10px',color:'#000',fontWeight:'900'}},done?'✓':''),
+        h('div',{style:{flex:'1'}},h('div',{style:{fontSize:'12px',fontWeight:'700',color:done?'#00cc66':'#ddd',marginBottom:'2px'}},m.m),h('div',{style:{fontSize:'11px',color:'#777',lineHeight:'1.4'}},m.it)),
+        h('div',{style:{textAlign:'right',flexShrink:'0'}},h('div',{style:{fontSize:'11px',fontWeight:'700',color:'#ffe66d'}},'~'+m.cal),h('div',{style:{fontSize:'9px',color:'#555'}},m.pro))
+      );
+    })
+  ],{border:'rgba(255,230,109,0.12)',mb:'14px'}));
+
+  els.push(card([
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'10px'}},
+      h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:'#4ecdc4',textTransform:'uppercase',fontWeight:'700'}},'Grocery List'),
+      h('div',{style:{fontSize:'13px',fontWeight:'800',color:'#4ecdc4'}},'$55-65/wk')
+    ),
+    ...GROCERY.map((g,i)=>checkbox('gr-'+i,g.item,g.p,'groceryChk'))
+  ],{border:'rgba(78,205,196,0.1)'}));
+  return els;
+}
+
+function renderMoney(){
+  const els=[];
+  els.push(h('div',{style:{fontSize:'10px',letterSpacing:'4px',color:'#ffe66d',textTransform:'uppercase',fontWeight:'700',marginBottom:'4px'}},'Finance'));
+  els.push(h('div',{className:'serif',style:{fontSize:'21px',fontWeight:'800',color:'#fafafa',marginBottom:'4px'}},'Track Every Dollar'));
+  els.push(h('div',{style:{fontSize:'12px',color:'#666',marginBottom:'14px',lineHeight:'1.6'}},'FedEx = bills. Ascend = Mom tab + war chest.'));
+
+  els.push(h('div',{style:{display:'flex',gap:'5px',marginBottom:'14px'}},
+    ...['rules','add','log'].map(t=>h('button',{style:{flex:'1',padding:'8px',borderRadius:'7px',background:S.finTab===t?'rgba(255,230,109,0.1)':'rgba(255,255,255,0.03)',color:S.finTab===t?'#ffe66d':'#555',fontSize:'10.5px',fontWeight:'700',cursor:'pointer',textTransform:'uppercase'},onClick:()=>set({finTab:t})},t==='add'?'Add':t.charAt(0).toUpperCase()+t.slice(1)))
+  ));
+
+  if(S.finTab==='rules'){FIN_RULES.forEach(r=>els.push(card([h('div',{style:{fontSize:'13px',fontWeight:'700',color:'#ffe66d',marginBottom:'4px'}},r.r),h('div',{style:{fontSize:'11px',color:'#888',lineHeight:'1.6'}},r.d)])));}
+
+  if(S.finTab==='add'){
+    els.push(card([
+      h('div',{style:{fontSize:'10px',color:'#666',marginBottom:'4px',fontWeight:'600'}},'Category'),
+      h('div',{style:{display:'flex',gap:'4px',flexWrap:'wrap',marginBottom:'10px'}},
+        ...FIN_CATS.map((c,i)=>h('button',{style:{padding:'6px 10px',borderRadius:'6px',background:S.finForm.cat===i?(c.t==='income'?'rgba(0,204,102,0.12)':'rgba(255,68,68,0.12)'):'rgba(255,255,255,0.03)',color:S.finForm.cat===i?(c.t==='income'?'#00cc66':'#ff6b6b'):'#666',fontSize:'10px',fontWeight:'600',cursor:'pointer'},onClick:()=>{S.finForm.cat=i;render()}},c.i+' '+c.c))
+      ),
+      h('div',{style:{display:'flex',gap:'8px',marginBottom:'10px'}},
+        h('input',{placeholder:'What for?',value:S.finForm.desc,style:{flex:'1',padding:'9px 11px',borderRadius:'7px',border:'1px solid #222',background:'#111',color:'#e4e4e7',fontSize:'12px'},onInput:e=>{S.finForm.desc=e.target.value}}),
+        h('input',{type:'number',placeholder:'$',value:S.finForm.amount,style:{width:'80px',padding:'9px 11px',borderRadius:'7px',border:'1px solid #222',background:'#111',color:'#e4e4e7',fontSize:'12px'},onInput:e=>{S.finForm.amount=e.target.value}})
+      ),
+      h('button',{style:{width:'100%',padding:'10px',borderRadius:'7px',background:'#ffe66d',color:'#000',fontSize:'12px',fontWeight:'700',cursor:'pointer'},onClick:()=>{
+        if(!S.finForm.desc||!S.finForm.amount)return;const c=FIN_CATS[S.finForm.cat];
+        set({finEntries:[...S.finEntries,{desc:S.finForm.desc,amount:parseFloat(S.finForm.amount),cat:S.finForm.cat,cn:c.c,i:c.i,t:c.t,id:Date.now()}],finForm:{desc:'',amount:'',cat:0}});
+      }},'Add Entry')
+    ],{border:'rgba(255,230,109,0.12)'}));
+  }
+
+  if(S.finTab==='log'){
+    const inc=S.finEntries.filter(e=>e.t==='income').reduce((s,e)=>s+e.amount,0);
+    const exp=S.finEntries.filter(e=>e.t==='expense').reduce((s,e)=>s+e.amount,0);
+    els.push(h('div',{style:{display:'flex',gap:'8px',marginBottom:'12px'}},
+      card([h('div',{style:{fontSize:'9px',color:'#666',textTransform:'uppercase',letterSpacing:'2px',fontWeight:'700',textAlign:'center'}},'In'),h('div',{className:'serif',style:{fontSize:'20px',fontWeight:'800',color:'#00cc66',textAlign:'center'}},'$'+inc.toFixed(0))],{border:'rgba(0,204,102,0.15)',style:{flex:'1'}}),
+      card([h('div',{style:{fontSize:'9px',color:'#666',textTransform:'uppercase',letterSpacing:'2px',fontWeight:'700',textAlign:'center'}},'Out'),h('div',{className:'serif',style:{fontSize:'20px',fontWeight:'800',color:'#ff4444',textAlign:'center'}},'$'+exp.toFixed(0))],{border:'rgba(255,68,68,0.15)',style:{flex:'1'}}),
+      card([h('div',{style:{fontSize:'9px',color:'#666',textTransform:'uppercase',letterSpacing:'2px',fontWeight:'700',textAlign:'center'}},'Net'),h('div',{className:'serif',style:{fontSize:'20px',fontWeight:'800',color:inc-exp>=0?'#00cc66':'#ff4444',textAlign:'center'}},'$'+(inc-exp).toFixed(0))],{border:inc-exp>=0?'rgba(0,204,102,0.15)':'rgba(255,68,68,0.15)',style:{flex:'1'}})
+    ));
+    if(!S.finEntries.length)els.push(h('div',{style:{textAlign:'center',padding:'30px',color:'#444',fontSize:'12px'}},'No entries yet.'));
+    else S.finEntries.slice().reverse().slice(0,30).forEach(e=>els.push(h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'10px 0',borderBottom:'1px solid rgba(255,255,255,0.03)'}},
+      h('div',null,h('div',{style:{fontSize:'12px',fontWeight:'600',color:'#ddd'}},e.i+' '+e.desc),h('div',{style:{fontSize:'10px',color:'#555'}},e.cn)),
+      h('div',{style:{fontSize:'14px',fontWeight:'700',color:e.t==='income'?'#00cc66':'#ff4444'}},(e.t==='income'?'+':'-')+'$'+e.amount.toFixed(0))
+    )));
+  }
+  return els;
+}
+
+function renderLedger(){
+  const els=[];
+  const totalFixed=FIXED_MONTHLY.reduce((s,b)=>s+b.amt,0);
+  const margin=FEDEX_MONTHLY-totalFixed;
+  const ascendNeeded=Math.max(0,totalFixed-FEDEX_MONTHLY+300); // 300 buffer target
+  const freedomVelocity=(amt)=>amt<=margin?'secure':amt<=margin+500?'stretching':'at risk';
+
+  els.push(h('div',{style:{fontSize:'10px',letterSpacing:'4px',color:'#ffe66d',textTransform:'uppercase',fontWeight:'700',marginBottom:'4px'}},'Monthly Reality'));
+  els.push(h('div',{className:'serif',style:{fontSize:'21px',fontWeight:'800',color:'#fafafa',marginBottom:'4px'}},'The Ledger'));
+  els.push(h('div',{style:{fontSize:'12px',color:'#666',marginBottom:'18px',lineHeight:'1.6'}},'The truth about your month. Updated with your actual numbers.'));
+
+  // Big summary
+  els.push(card([
+    h('div',{style:{display:'flex',justifyContent:'space-between',marginBottom:'14px'}},
+      h('div',null,
+        h('div',{style:{fontSize:'9px',color:'#666',textTransform:'uppercase',letterSpacing:'2px',fontWeight:'700'}},'Income'),
+        h('div',{className:'serif',style:{fontSize:'22px',fontWeight:'800',color:'#00cc66'}},'$'+FEDEX_MONTHLY)
+      ),
+      h('div',{style:{textAlign:'right'}},
+        h('div',{style:{fontSize:'9px',color:'#666',textTransform:'uppercase',letterSpacing:'2px',fontWeight:'700'}},'Fixed Out'),
+        h('div',{className:'serif',style:{fontSize:'22px',fontWeight:'800',color:'#ff4444'}},'-$'+totalFixed)
+      )
+    ),
+    h('div',{style:{padding:'12px',borderRadius:'8px',background:margin>=200?'rgba(0,204,102,0.06)':margin>=0?'rgba(255,170,0,0.06)':'rgba(255,68,68,0.06)',border:`1px solid ${margin>=200?'rgba(0,204,102,0.15)':margin>=0?'rgba(255,170,0,0.15)':'rgba(255,68,68,0.15)'}`,textAlign:'center'}},
+      h('div',{style:{fontSize:'10px',color:'#888',textTransform:'uppercase',letterSpacing:'2px',fontWeight:'700',marginBottom:'4px'}},'Margin (FedEx alone)'),
+      h('div',{className:'serif',style:{fontSize:'28px',fontWeight:'900',color:margin>=200?'#00cc66':margin>=0?'#ffaa00':'#ff4444'}},(margin>=0?'+':'')+'$'+margin),
+      h('div',{style:{fontSize:'11px',color:'#888',marginTop:'4px'}},margin<200?'Ascend revenue is how you breathe.':'Breathing room established.')
+    )
+  ],{border:'rgba(255,230,109,0.15)',mb:'14px'}));
+
+  // Fixed expenses breakdown
+  els.push(h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:'#ff4444',textTransform:'uppercase',fontWeight:'700',marginBottom:'8px'}},'Fixed Monthly Bills'));
+  FIXED_MONTHLY.forEach(b=>els.push(h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'12px 14px',borderRadius:'8px',background:'rgba(255,255,255,0.02)',border:'1px solid rgba(255,255,255,0.04)',marginBottom:'6px'}},
+    h('div',{style:{flex:'1'}},
+      h('div',{style:{fontSize:'12.5px',fontWeight:'700',color:'#e4e4e7'}},b.icon+' '+b.name),
+      h('div',{style:{fontSize:'10px',color:'#666',marginTop:'2px',lineHeight:'1.4'}},b.note)
+    ),
+    h('div',{className:'mono',style:{fontSize:'14px',fontWeight:'800',color:'#ff6b6b'}},'$'+b.amt)
+  )));
+
+  // Freedom Velocity
+  els.push(h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:'#00cc66',textTransform:'uppercase',fontWeight:'700',marginBottom:'8px',marginTop:'16px'}},'Freedom Velocity'));
+  els.push(card([
+    h('div',{style:{fontSize:'12px',color:'#aaa',lineHeight:'1.7',marginBottom:'12px'}},'How many Ascend jobs/week clear you from "just surviving" to "paying Mom back fast":'),
+    ...[
+      {jobs:1,rev:400,label:'1 job/wk @ $100'},
+      {jobs:2,rev:800,label:'2 jobs/wk @ $100'},
+      {jobs:3,rev:1200,label:'3 jobs/wk @ $100'},
+      {jobs:4,rev:1600,label:'4 jobs/wk @ $100'}
+    ].map(s=>{
+      const surplus=margin+s.rev;
+      const months=surplus>0?(S.momTab/surplus).toFixed(1):'∞';
+      return h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'10px 0',borderBottom:'1px solid rgba(255,255,255,0.03)'}},
+        h('div',null,
+          h('div',{style:{fontSize:'12px',fontWeight:'700',color:'#e4e4e7'}},s.label),
+          h('div',{style:{fontSize:'10px',color:'#666'}},'+$'+s.rev+'/mo → $'+surplus+' total margin')
+        ),
+        h('div',{style:{textAlign:'right'}},
+          h('div',{className:'mono',style:{fontSize:'12px',fontWeight:'800',color:surplus>=500?'#00cc66':surplus>=200?'#ffaa00':'#ff6b6b'}},months+' mo'),
+          h('div',{style:{fontSize:'9px',color:'#666',textTransform:'uppercase',letterSpacing:'1px'}},'to clear Mom')
+        )
+      );
+    })
+  ],{border:'rgba(0,204,102,0.1)'}));
+
+  // Reduction targets
+  els.push(h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:'#ff9d00',textTransform:'uppercase',fontWeight:'700',marginBottom:'8px',marginTop:'16px'}},'Quick Wins — Cut These'));
+  [
+    {target:'Phone: $130 → $35',saves:95,note:'Mint/Visible/US Mobile. 45min on a Saturday.'},
+    {target:'Subs: $35 → $15',saves:20,note:'Cancel anything unused 14+ days.'},
+    {target:'Gas: $540 → $440',saves:100,note:'Route consolidation, carpool where possible.'}
+  ].forEach(t=>els.push(card([
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'4px'}},
+      h('div',{style:{fontSize:'12.5px',fontWeight:'700',color:'#ff9d00'}},t.target),
+      h('div',{className:'mono',style:{fontSize:'13px',fontWeight:'800',color:'#00cc66'}},'+$'+t.saves+'/mo')
+    ),
+    h('div',{style:{fontSize:'10.5px',color:'#888',lineHeight:'1.5'}},t.note)
+  ],{border:'rgba(255,157,0,0.1)'})));
+
+  return els;
+}
+
+function renderLaws(){
+  const els=[];
+  els.push(h('div',{style:{fontSize:'10px',letterSpacing:'4px',color:'#ff6b6b',textTransform:'uppercase',fontWeight:'700',marginBottom:'4px'}},'Operating Code'));
+  els.push(h('div',{className:'serif',style:{fontSize:'21px',fontWeight:'800',color:'#fafafa',marginBottom:'18px'}},'11 Laws of Ascend'));
+  LAWS.forEach(l=>els.push(card([
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'5px'}},
+      h('div',{style:{display:'flex',alignItems:'center',gap:'9px'}},
+        h('span',{className:'serif',style:{fontSize:'17px',fontWeight:'900',color:l.n==='11'?'#ff9d00':'#ff6b6b',opacity:'0.8'}},l.n),
+        h('span',{style:{fontSize:'13px',fontWeight:'700',color:'#e4e4e7'}},l.t)),
+      h('span',{style:{fontSize:'9px',padding:'2px 7px',borderRadius:'12px',background:'rgba(255,255,255,0.04)',color:'#555',fontWeight:'600'}},l.s)),
+    h('div',{style:{fontSize:'11.5px',color:'#888',lineHeight:'1.6'}},l.l)
+  ],{border:l.n==='11'?'rgba(255,157,0,0.15)':'rgba(255,255,255,0.05)'})));
+  return els;
+}
+
+function renderMap(){
+  const els=[];
+  els.push(h('div',{style:{fontSize:'10px',letterSpacing:'4px',color:'#ff6b6b',textTransform:'uppercase',fontWeight:'700',marginBottom:'4px'}},'Transformation'));
+  els.push(h('div',{className:'serif',style:{fontSize:'21px',fontWeight:'800',color:'#fafafa',marginBottom:'4px'}},'90-Day War Plan'));
+  els.push(h('div',{style:{fontSize:'12px',color:'#666',marginBottom:'18px',lineHeight:'1.6'}},'Day '+DB.dayNumber()+' of 90 • Started April 16, 2026'));
+
+  // Progress bar for whole journey
+  const journeyPct=Math.min(100,(DB.dayNumber()/90)*100);
+  els.push(card([
+    h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:'#ffd700',textTransform:'uppercase',fontWeight:'700',marginBottom:'8px'}},'Journey Progress'),
+    h('div',{className:'progress-bar',style:{marginBottom:'6px'}},h('div',{className:'progress-fill',style:{width:journeyPct+'%',background:'linear-gradient(90deg,#ff4444,#ffaa00,#00cc66)'}})),
+    h('div',{style:{fontSize:'11px',color:'#888',textAlign:'center'}},journeyPct.toFixed(1)+'% through the Ascent')
+  ],{border:'rgba(255,215,0,0.1)',mb:'14px'}));
+
+  NINETY.forEach((p,pi)=>els.push(card([
+    h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:p.color,fontWeight:'700',textTransform:'uppercase',marginBottom:'2px'}},p.phase),
+    h('div',{style:{fontSize:'14px',fontWeight:'700',color:'#e4e4e7',marginBottom:'11px'}},p.title),
+    ...p.items.map((it,ii)=>checkbox('90-'+pi+'-'+ii,it))
+  ],{style:{borderLeft:'3px solid '+p.color},mb:'12px'})));
+  return els;
+}
+
+function renderChronicle(){
+  const els=[];
+  els.push(h('div',{style:{fontSize:'10px',letterSpacing:'4px',color:'#a29bfe',textTransform:'uppercase',fontWeight:'700',marginBottom:'4px'}},'The Chronicle'));
+  els.push(h('div',{className:'serif',style:{fontSize:'21px',fontWeight:'800',color:'#fafafa',marginBottom:'4px'}},'Your Story Log'));
+  els.push(h('div',{style:{fontSize:'12px',color:'#666',marginBottom:'18px',lineHeight:'1.6'}},'Auto-captures milestones. Add your own notes.'));
+
+  // Add note
+  els.push(card([
+    h('div',{style:{fontSize:'10px',letterSpacing:'3px',color:'#a29bfe',textTransform:'uppercase',fontWeight:'700',marginBottom:'8px'}},'Add Entry'),
+    h('textarea',{placeholder:'What happened today? What did you learn? What are you feeling?',value:S.chronForm.text,style:{width:'100%',minHeight:'70px',padding:'10px 12px',borderRadius:'7px',border:'1px solid #222',background:'#111',color:'#e4e4e7',fontSize:'12px',resize:'vertical',marginBottom:'8px',fontFamily:'DM Sans,sans-serif'},onInput:e=>{S.chronForm.text=e.target.value}}),
+    h('button',{style:{width:'100%',padding:'10px',borderRadius:'7px',background:'rgba(162,155,254,0.15)',color:'#a29bfe',fontSize:'12px',fontWeight:'700',cursor:'pointer'},onClick:()=>{
+      if(!S.chronForm.text.trim())return;
+      addChronicle(S.chronForm.text.trim(),'reflection');
+      S.chronForm.text='';save();render();
+    }},'✎ Add to Chronicle')
+  ],{border:'rgba(162,155,254,0.15)',mb:'14px'}));
+
+  if(!S.chronicle.length){
+    els.push(h('div',{style:{textAlign:'center',padding:'30px',fontSize:'12px',color:'#555',fontStyle:'italic'}},'Your story begins. Milestones will auto-log here.'));
+  } else {
+    const typeColors={mom:'#ff9d00',levelup:'#ffd700',streak:'#ff6b6b',weight:'#4ecdc4',legendary:'#00cc66',reflection:'#a29bfe',note:'#888'};
+    const typeIcons={mom:'✦',levelup:'⚡',streak:'🔥',weight:'⚖',legendary:'👑',reflection:'✎',note:'•'};
+    S.chronicle.forEach(c=>els.push(h('div',{style:{padding:'11px 14px',borderRadius:'8px',background:'rgba(255,255,255,0.02)',border:`1px solid rgba(255,255,255,0.04)`,borderLeft:`3px solid ${typeColors[c.type]||'#666'}`,marginBottom:'6px'}},
+      h('div',{style:{display:'flex',justifyContent:'space-between',marginBottom:'4px'}},
+        h('div',{style:{fontSize:'9px',letterSpacing:'2px',color:typeColors[c.type]||'#666',fontWeight:'700',textTransform:'uppercase'}},(typeIcons[c.type]||'•')+' '+c.type),
+        h('div',{className:'mono',style:{fontSize:'9px',color:'#555'}},'Day '+c.day)
+      ),
+      h('div',{style:{fontSize:'12.5px',color:'#ddd',lineHeight:'1.5'}},c.text),
+      h('div',{style:{fontSize:'9px',color:'#444',marginTop:'4px'}},c.date)
+    )));
+  }
+  return els;
+}
+
+// ── MAIN RENDER ──
+function render(){
+  const app=document.getElementById('app');app.innerHTML='';
+
+  // Header
+  app.appendChild(h('div',{style:{padding:'34px 20px 16px',borderBottom:'1px solid rgba(255,255,255,0.04)',position:'relative',overflow:'hidden'}},
+    h('div',{style:{position:'absolute',top:'-50px',right:'-50px',width:'160px',height:'160px',background:'radial-gradient(circle,rgba(255,215,0,0.06),transparent 70%)',pointerEvents:'none'}}),
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},
+      h('div',null,
+        h('div',{style:{fontSize:'10px',letterSpacing:'5px',color:'#444',textTransform:'uppercase',fontWeight:'700',marginBottom:'4px'}},'Operating System'),
+        h('h1',{className:'serif',style:{fontSize:'30px',fontWeight:'900',lineHeight:'1.1',color:'#fafafa'},innerHTML:'ASCEND<span style="color:#ff9d00">.</span> <span style="font-size:12px;color:#333;font-family:DM Sans,sans-serif;font-weight:600">v4</span>'})
+      ),
+      h('div',{style:{textAlign:'right'}},
+        h('div',{className:'mono',style:{fontSize:'16px',fontWeight:'700',color:'#ffd700'}},'Lv.'+getLevel(S.xp).lvl),
+        h('div',{style:{fontSize:'10px',color:'#888',marginTop:'2px'}},getLevel(S.xp).title)
+      )
+    )
+  ));
+
+  // MOM TAB STRIP — always visible, right under header
+  app.appendChild(h('div',{style:{paddingTop:'10px'}},momStrip()));
+
+  // Nav (scrollable horizontal)
+  app.appendChild(h('div',{style:{display:'flex',gap:'2px',padding:'4px 6px 8px',overflowX:'auto',borderBottom:'1px solid rgba(255,255,255,0.04)'}},
+    ...SECS.map(s=>h('button',{style:{flex:'0 0 auto',minWidth:'60px',padding:'7px 8px',borderRadius:'7px',background:S.sec===s.id?'rgba(255,107,107,0.1)':'transparent',color:S.sec===s.id?'#ff6b6b':'#444',fontSize:'9px',fontWeight:'700',letterSpacing:'0.3px',cursor:'pointer',textTransform:'uppercase',textAlign:'center'},onClick:()=>set({sec:s.id})},
+      h('div',{style:{fontSize:'13px',marginBottom:'1px'}},s.i),s.l))
+  ));
+
+  // Content
+  const content=h('div',{className:'fade-in',style:{padding:'18px 14px 100px'}});
+  const renderers={character:renderCharacter,quests:renderQuests,mom:renderMom,body:renderBody,fuel:renderFuel,money:renderMoney,ledger:renderLedger,laws:renderLaws,map:renderMap,chron:renderChronicle};
+  (renderers[S.sec]||renderCharacter)().forEach(el=>content.appendChild(el));
+  app.appendChild(content);
+}
+
+render();
+</script>
+</body>
+</html>
